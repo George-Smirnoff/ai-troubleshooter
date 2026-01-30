@@ -170,15 +170,14 @@ The action requires the following permissions:
 **For PR Creation:**
 - `contents: write` - To create branches and commit files
 - `pull-requests: write` - To create PRs
-
-**For Job Summaries:**
-- `actions: read` - To read workflow context (auto-granted)
+- `actions: read` - To read workflow context
 
 **Setup in workflow:**
 ```yaml
 permissions:
   contents: write
   pull-requests: write
+  actions: read
 ```
 
 Or use a **Personal Access Token (PAT)** with `repo` scope for cross-repository access.

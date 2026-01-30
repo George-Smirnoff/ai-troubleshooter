@@ -124,7 +124,7 @@ class ErrorClassifier:
         if any(x in error_lower for x in ["docker", "dockerfile", "build failed"]):
             return ErrorCategory.BUILD_SCRIPT
 
-        if any(x in error_lower for x in ["test failed", "assertion", "expected", "pytest"]):
+        if any(x in error_lower for x in ["test failed", "tests failed", "failed test", "assertion", "expected", "pytest", "failures"]):
             return ErrorCategory.TEST_FAILURE
 
         if any(x in error_lower for x in ["eslint", "pylint", "flake8", "ruff"]):

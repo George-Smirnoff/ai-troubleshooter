@@ -75,7 +75,7 @@ class SolutionGenerator:
             contents=prompt,
             config=self.config,
         )
-        return str(response.text)
+        return response.text
 
     async def _generate_config_fix(
         self, error_log: str, file_contexts: list[FileContext]

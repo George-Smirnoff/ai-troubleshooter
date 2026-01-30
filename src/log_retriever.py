@@ -60,8 +60,10 @@ class LogRetriever:
                 # Skip if specific job requested and this isn't it
                 if job_name and job.name != job_name:
                     continue
-
+                
                 # Check if this job has failed steps
+                # TODO: I have to run actually as a separate job my troubleshoot action, 
+                # or I should validate the last job as it's running and find the failed step
                 if job.conclusion == "failure":
                     # Find the failed step in this job
                     for step in job.steps:
@@ -124,6 +126,9 @@ class LogRetriever:
                 final_url = str(head_resp.url)
                 content_length = int(head_resp.headers.get("Content-Length", 0))
                 accept_ranges = head_resp.headers.get("Accept-Ranges", "none")
+# TODO: remove this
+                print(f"content_length: {content_length}")
+                print(f"accept_ranges: {accept_ranges}")
 
             # 2. If Range supported and step_name known, scan backwards
             if accept_ranges == "bytes" and content_length > 0 and step_name:
@@ -135,24 +140,16 @@ class LogRetriever:
     async def _fetch_smart_logs(
         self, session: aiohttp.ClientSession, url: str, total_size: int, step_name: str
     ) -> str:
-        """Scan logs backwards in chunks to find the failing step."""
-        CHUNK_SIZE = 16 * 1024  # 16KB chunks
-        MAX_SCAN_BYTES = 1 * 1024 * 1024  # Max scan 1MB
+        """Scan logs backwards to capture only the failed step, excluding post-cleanup."""
+        CHUNK_SIZE = 4 * 1024  # 4KB chunks for efficiency
+        MAX_SCAN_BYTES = 256 * 1024  # 256KB reasonable for most failures
+        MAX_LINES = 300  # Maximum lines to return
         
         current_end = total_size
         collected_chunks: list[str] = []
-        found_start = False
         bytes_scanned = 0
 
-        # Escape special characters for regex
-        escaped_name = re.escape(step_name)
-        # Patterns to find start of step
-        # 1. ##[group]Run step-name
-        # 2. ##[group]step-name
-        start_pattern = re.compile(
-            rf"##\[group\](?:Run )?{escaped_name}", re.IGNORECASE
-        )
-
+        # Scan backwards from end of log
         while current_end > 0 and bytes_scanned < MAX_SCAN_BYTES:
             start_pos = max(0, current_end - CHUNK_SIZE)
             headers = {"Range": f"bytes={start_pos}-{current_end - 1}"}
@@ -164,50 +161,47 @@ class LogRetriever:
                 
                 chunk_text = await resp.text(errors="ignore")
                 collected_chunks.insert(0, chunk_text)
-                
-                # Check for step start in this chunk
-                if start_pattern.search(chunk_text):
-                    found_start = True
-                    break
             
             bytes_scanned += (current_end - start_pos)
             current_end = start_pos
-            
-            if found_start:
-                break
 
         full_text = "".join(collected_chunks)
-        
-        # We assume the step ends at the end of the log or until we stopped scanning
-        # So we just need to find the START of the step in the collected text
         lines = full_text.splitlines()
-        step_lines: list[str] = []
-        capture = False
         
-        # Find start line index
-        start_idx = -1
-        for i, line in enumerate(lines):
-            if start_pattern.search(line):
-                start_idx = i
+        # Find "Post job cleanup" marker (end of actual job execution)
+        cleanup_idx = len(lines)
+        for i in range(len(lines) - 1, -1, -1):  # Search backwards
+            if 'Post job cleanup' in lines[i]:
+                cleanup_idx = i
                 break
         
-        if start_idx != -1:
-            # Return from start of step to end of captured logs
-            # Limit to last 500 lines as safety guard per user requirement
-            relevant_lines = lines[start_idx:]
-            if len(relevant_lines) > 500:
-                # Keep the header line
-                header = relevant_lines[0]
-                # Keep the last 499 lines
-                tail = relevant_lines[-499:]
-                relevant_lines = [header, "... (truncated for brevity) ..."] + tail
-            return "\n".join(relevant_lines)
-            
-        # If we scanned max bytes but didn't find start, return last chunk as best effort
-        return "\n".join(lines[-500:])
+        # Now find the LAST "Run" marker before cleanup (start of failed step)
+        # GitHub Actions logs show "Run <command>" at the start of each step
+        step_start_idx = 0
+        run_pattern = re.compile(r'^(?:[\d\-T:.Z]+\s+)?Run\s+', re.MULTILINE)
+        
+        for i in range(cleanup_idx - 1, -1, -1):  # Search backwards from cleanup
+            if run_pattern.search(lines[i]):
+                step_start_idx = i
+                break
+        
+        # Extract only the failed step (from last "Run" to cleanup)
+        relevant_lines = lines[step_start_idx:cleanup_idx]
+        
+        # TODO: remove this
+        print(f"step_start_idx: {step_start_idx}")
+        print(f"cleanup_idx: {cleanup_idx}")
+        print(f"total lines: {len(lines)}")
+        print(f"relevant_lines count: {len(relevant_lines)}")
+        
+        # Limit to last MAX_LINES lines for readability
+        if len(relevant_lines) > MAX_LINES:
+            return "\n".join(relevant_lines[-MAX_LINES:])
+        
+        return "\n".join(relevant_lines) if relevant_lines else "\n".join(lines[-MAX_LINES:])
 
     async def _fetch_full_stream(
-        self, session: aiohttp.ClientSession, url: str, headers: dict[str, str]
+        self, session: aiohttp.ClientSession, url: str, headers: dict
     ) -> str:
         """Stream full logs line-by-line (fallback)."""
         async with session.get(url, headers=headers) as resp:

@@ -1,5 +1,19 @@
 """Pytest configuration and shared fixtures."""
 
+import sys
+from unittest.mock import MagicMock
+
+# Mock google.genai module before any imports
+# We use separate mocks to ensure structure is correct
+mock_genai = MagicMock()
+mock_google = MagicMock()
+mock_google.genai = mock_genai
+
+# Inject into sys.modules
+sys.modules["google"] = mock_google
+sys.modules["google.genai"] = mock_genai
+sys.modules["google.genai.types"] = MagicMock()
+
 import json
 from pathlib import Path
 from typing import Any

@@ -91,6 +91,8 @@ async def main() -> int:
                         run_id=run_id,
                     )
 
+                    print(f"failed_step_info.logs: {failed_step_info.logs}")
+
                     if failed_step_info and failed_step_info.logs:
                         step_outcomes_input = failed_step_info.logs
                         logger.info(
