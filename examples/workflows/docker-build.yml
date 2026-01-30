@@ -1,0 +1,48 @@
+name: Docker Build with AI Troubleshooting
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Build Docker image
+        id: build
+        run: docker build -t myapp:latest .
+      
+      - name: Log in to Container Registry
+        if: success()
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Push to registry
+        id: push
+        if: success()
+        run: |
+          docker tag myapp:latest ghcr.io/${{ github.repository }}:latest
+          docker push ghcr.io/${{ github.repository }}:latest
+      
+      # Single AI troubleshooter step at the end
+      - name: AI Troubleshoot on Failure
+        if: failure()
+        uses: your-org/ai-troubleshooter@v1
+        with:
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          # Minimal step-outcomes triggers automatic log retrieval from failed step
+          step-outcomes: |
+            Build: ${{ steps.build.outcome }}
+            Push: ${{ steps.push.outcome }}
+          slack-webhook-url: ${{ secrets.PLATFORM_TEAM_SLACK }}

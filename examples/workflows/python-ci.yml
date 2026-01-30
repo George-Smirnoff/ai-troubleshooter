@@ -1,0 +1,58 @@
+name: Python CI with AI Troubleshooting
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.11', '3.12']
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+      
+      - name: Install dependencies
+        id: install
+        run: pip install -r requirements.txt
+      
+      - name: Lint with ruff
+        id: lint
+        if: success()
+        run: ruff check .
+      
+      - name: Type check with mypy
+        id: typecheck
+        if: success()
+        run: mypy src/
+      
+      - name: Test with pytest
+        id: test
+        if: success()
+        run: pytest tests/ -v --cov=src
+      
+      # Run AI troubleshooter once at the end if ANY step failed
+      - name: AI Troubleshoot on Failure
+        if: failure()  # Only on actual failures
+        uses: your-org/ai-troubleshooter@v1
+        with:
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          # Minimal step-outcomes triggers automatic log retrieval from failed step
+          step-outcomes: |
+            Install: ${{ steps.install.outcome }}
+            Lint: ${{ steps.lint.outcome }}
+            Type Check: ${{ steps.typecheck.outcome }}
+            Test: ${{ steps.test.outcome }}
+          slack-webhook-url: ${{ secrets.PLATFORM_TEAM_SLACK }}
+          enable-pr-creation: 'true'
