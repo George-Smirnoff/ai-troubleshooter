@@ -1,0 +1,52 @@
+name: Kubernetes Deployment with AI Troubleshooting
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Configure kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'latest'
+      
+      - name: Set up kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBECONFIG }}" > $HOME/.kube/config
+      
+      - name: Deploy to Kubernetes
+        id: deploy
+        run: |
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/myapp -n production --timeout=5m
+      
+      - name: Run smoke tests
+        id: smoke-test
+        if: success()
+        run: |
+          kubectl run smoke-test --image=curlimages/curl --rm -i --restart=Never \
+            -- curl -f http://myapp.production.svc.cluster.local/health
+      
+      # AI troubleshooter with automatic log retrieval
+      # When step-outcomes contains just outcomes (like 'failure'), the action
+      # automatically fetches the actual logs from the last failed step via GitHub API
+      - name: AI Troubleshoot on Failure
+        if: failure()
+        uses: your-org/ai-troubleshooter@v1
+        with:
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          # Minimal step-outcomes triggers automatic log retrieval from failed step
+          step-outcomes: |
+            Deploy: ${{ steps.deploy.outcome }}
+            Smoke Test: ${{ steps.smoke-test.outcome }}
+          # job-context provides run_id for API log retrieval (default: toJSON(github))
+          slack-webhook-url: ${{ secrets.PLATFORM_TEAM_SLACK }}
+          enable-pr-creation: 'true'
+

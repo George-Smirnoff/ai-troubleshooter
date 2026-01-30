@@ -1,0 +1,35 @@
+Error from server (NotFound): pods "myapp-5d7c8b9f4-abc123" not available
+error: pods "myapp-deployment-7d8c9b5f4-xyz789" is in CrashLoopBackOff state
+
+kubectl describe pod myapp-deployment-7d8c9b5f4-xyz789
+
+Name:             myapp-deployment-7d8c9b5f4-xyz789
+Namespace:        production
+Status:           Running
+ Containers:
+  app:
+    Container ID:   containerd://abc123def456
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    1
+      Started:      Thu, 25 Jan 2024 12:34:56 +0000
+      Finished:     Thu, 25 Jan 2024 12:35:01 +0000
+    Ready:          False
+    Restart Count:  5
+ Conditions:
+  Type              Status
+  Initialized       True 
+  Ready             False 
+  ContainersReady   False 
+  PodScheduled      True 
+Events:
+  Type     Reason     Age                   From               Message
+  ----     ------     ----                  ----               -------
+  Normal   Scheduled  5m32s                 default-scheduler  Successfully assigned production/myapp-deployment-7d8c9b5f4-xyz789 to node-1
+  Normal   Pulling    3m21s (x4 over 5m31s) kubelet            Pulling image "myapp:latest"
+  Normal   Pulled     3m20s (x4 over 5m30s) kubelet            Successfully pulled image "myapp:latest"
+  Normal   Created    3m20s (x4 over 5m29s) kubelet            Created container app
+  Normal   Started    3m20s (x4 over 5m29s) kubelet            Started container app
+  Warning  BackOff    2m51s (x7 over 5m26s) kubelet            Back-off restarting failed container

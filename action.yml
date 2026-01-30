@@ -1,0 +1,93 @@
+name: 'AI-Powered CI/CD Troubleshooter'
+description: 'Automatically diagnose and fix CI/CD failures using Google Gemini AI'
+author: 'Platform Engineering Team'
+
+branding:
+  icon: 'zap'
+  color: 'blue'
+
+inputs:
+  gemini-api-key:
+    description: 'Google Gemini API key for AI analysis'
+    required: true
+  
+  step-outcomes:
+    description: 'Step outcomes from the workflow (e.g., "failure", "success"). When minimal, the action auto-retrieves actual logs from GitHub API'
+    required: true
+  
+  job-context:
+    description: 'Full GitHub Actions context (JSON)'
+    required: false
+    default: ''
+  
+  max-context-files:
+    description: 'Maximum number of context files to analyze'
+    required: false
+    default: '10'
+  
+  enable-pr-creation:
+    description: 'Allow automatic PR creation for fixes'
+    required: false
+    default: 'true'
+  
+  github-token:
+    description: 'GitHub token for PR creation (needs repo write access)'
+    required: false
+    default: ''
+  
+  slack-webhook-url:
+    description: 'Slack webhook URL for platform team notifications'
+    required: false
+    default: ''
+  
+  knowledge-base-path:
+    description: 'Path to SQLite knowledge base (leave empty to disable persistence)'
+    required: false
+    default: ''
+
+outputs:
+  error-category:
+    description: 'Detected error category'
+    value: ${{ steps.troubleshoot.outputs.error-category }}
+  
+  solution-summary:
+    description: 'Brief solution summary'
+    value: ${{ steps.troubleshoot.outputs.solution-summary }}
+  
+  pr-url:
+    description: 'URL of created PR (if applicable)'
+    value: ${{ steps.troubleshoot.outputs.pr-url }}
+  
+  action-taken:
+    description: 'Action taken: pr_created, guidance, escalated, or analysis_only'
+    value: ${{ steps.troubleshoot.outputs.action-taken }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      shell: bash
+      run: |
+        cd ${{ github.action_path }}
+        pip install -r requirements.txt
+    
+    - name: Run AI Troubleshooter
+      id: troubleshoot
+      shell: bash
+      env:
+        INPUT_GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        INPUT_STEP_OUTCOMES: ${{ inputs.step-outcomes }}
+        INPUT_JOB_CONTEXT: ${{ inputs.job-context || toJSON(github) }}
+        INPUT_MAX_CONTEXT_FILES: ${{ inputs.max-context-files }}
+        INPUT_ENABLE_PR_CREATION: ${{ inputs.enable-pr-creation }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
+        INPUT_SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
+        INPUT_KNOWLEDGE_BASE_PATH: ${{ inputs.knowledge-base-path }}
+      run: |
+        cd ${{ github.action_path }}
+        python -m src.main
